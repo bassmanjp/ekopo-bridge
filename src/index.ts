@@ -13,7 +13,7 @@
 import { startCloud } from "./cloud";
 import { startDirect } from "./direct";
 import { loadOrCreateBridgeId, resetBridgeId } from "./identity";
-import { printPairingQr } from "./qr";
+import { printPairingQr, savePairingQr } from "./qr";
 
 function parseArgs(argv: string[]): {
   direct: boolean;
@@ -79,8 +79,15 @@ if (args.direct) {
   startCloud({ broker: args.broker, bridgeId });
 }
 
-// Print QR code for easy phone pairing
-printPairingQr({ port, bridgeId, token: args.token });
+// Save QR as PNG file (for Claude Code / non-interactive use)
+const qrPath = await savePairingQr({ port, bridgeId, token: args.token });
+console.log(`\n📱 QR code saved to: ${qrPath}`);
+console.log(`   Open this file and scan it with the Ekopo app.\n`);
+
+// Print QR in terminal too (for interactive terminal use)
+if (process.stdout.isTTY) {
+  await printPairingQr({ port, bridgeId, token: args.token });
+}
 
 // Listen for 'q' keypress to reprint QR
 if (process.stdin.isTTY) {

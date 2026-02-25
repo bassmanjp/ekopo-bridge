@@ -1,12 +1,14 @@
 /**
- * QR Code Pairing — Generate and print a pairing QR code in the terminal.
+ * QR Code Pairing — Generate a pairing QR code (terminal + PNG file).
  *
  * The QR encodes an ekopo://pair?... URL that the phone app can scan
  * to auto-configure LAN URL + bridge ID + cloud — zero typing.
  */
 
 import { networkInterfaces } from "os";
-import qrcode from "qrcode-terminal";
+import { join } from "path";
+import { tmpdir } from "os";
+import QRCode from "qrcode";
 
 /** Filter: exclude loopback + Docker bridge (172.17.x). Keep all RFC1918. */
 export function getLanIps(): string[] {
@@ -41,9 +43,9 @@ export function buildPairingUrl(opts: {
   return `ekopo://pair?${params}`;
 }
 
-export function printPairingQr(opts: {
+export async function printPairingQr(opts: {
   port: number; bridgeId: string; token?: string;
-}): void {
+}): Promise<void> {
   const host = bestLanIp();
   const url = buildPairingUrl({ host, port: opts.port, bridgeId: opts.bridgeId, token: opts.token });
   const allIps = getLanIps();
@@ -51,9 +53,33 @@ export function printPairingQr(opts: {
   console.log("\n┌─ QR Pairing ─────────────────────────────┐");
   console.log("│ Scan this QR in Ekopo app > Settings      │");
   console.log("└───────────────────────────────────────────┘\n");
-  qrcode.generate(url, { small: true });
+
+  const terminalQr = await QRCode.toString(url, { type: "terminal", small: true });
+  console.log(terminalQr);
+
   console.log(`\n  LAN: ws://${host}:${opts.port}`);
   if (allIps.length > 1) console.log(`  All IPs: ${allIps.join(", ")}`);
   console.log(`  Bridge: ${opts.bridgeId.slice(0, 8)}...`);
   console.log(`  Press 'q' to show QR again\n`);
+}
+
+/**
+ * Save the QR code as a PNG file. Returns the file path.
+ * Claude Code can then show this image to the user.
+ */
+export async function savePairingQr(opts: {
+  port: number; bridgeId: string; token?: string;
+}): Promise<string> {
+  const host = bestLanIp();
+  const url = buildPairingUrl({ host, port: opts.port, bridgeId: opts.bridgeId, token: opts.token });
+  const filePath = join(tmpdir(), "ekopo-bridge-qr.png");
+
+  await QRCode.toFile(filePath, url, {
+    type: "png",
+    width: 400,
+    margin: 2,
+    color: { dark: "#000000", light: "#ffffff" },
+  });
+
+  return filePath;
 }
